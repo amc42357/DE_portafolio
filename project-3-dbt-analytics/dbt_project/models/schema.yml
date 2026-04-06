@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: stg_api_events
+    description: Staging de eventos simulados tipo API (Parquet en volumen local).
+    columns:
+      - name: event_id
+        tests: [not_null]
+      - name: event_ts
+        tests: [not_null]
+
+  - name: fct_api_events_incremental
+    description: |
+      Tabla incremental por `event_id` y filtro por `max(event_ts)` para cargas batch posteriores.
+    columns:
+      - name: event_id
+        tests: [not_null, unique]
+      - name: event_ts
+        tests: [not_null]
+
+  - name: dim_country_from_events
+    columns:
+      - name: country_code
+        tests: [not_null, unique]
+
+exposures:
+  - name: api_events_for_bi
+    type: dashboard
+    owner:
+      name: Portfolio
+      email: portfolio@example.com
+    maturity: low
+    url: https://example.com/not-a-real-dashboard
+    description: Ejemplo de exposición dbt para consumo en BI (placeholder).
+    depends_on:
+      - ref('fct_api_events_incremental')

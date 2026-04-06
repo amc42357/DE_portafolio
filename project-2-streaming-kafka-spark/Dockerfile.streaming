@@ -1,0 +1,9 @@
+FROM python:3.11-slim-bookworm
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openjdk-17-jre-headless bash procps \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements-streaming.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+COPY streaming_job/stream_to_minio.py /app/stream_to_minio.py
+CMD ["python", "-u", "/app/stream_to_minio.py"]

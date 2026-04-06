@@ -1,0 +1,101 @@
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v23.3.11
+    command:
+      - redpanda
+      - start
+      - --smp
+      - "1"
+      - --memory
+      - 768M
+      - --reserve-memory
+      - 0M
+      - --overprovisioned
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092
+      - --advertise-kafka-addr
+      - PLAINTEXT://redpanda:29092,OUTSIDE://localhost:39092
+    ports:
+      - "39092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster info --brokers 127.0.0.1:29092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  postgres:
+    image: postgres:15-alpine
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_DB: cdc_demo
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: appsecret
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=16
+      - -c
+      - max_replication_slots=16
+    volumes:
+      - postgres-p4-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d cdc_demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  connect:
+    image: quay.io/debezium/connect:2.6
+    ports:
+      - "8083:8083"
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:29092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_status
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  connect-setup:
+    image: curlimages/curl:8.5.0
+    depends_on:
+      connect:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./scripts/register_connector.sh:/scripts/register_connector.sh:ro
+      - ./scripts/connector.json:/scripts/connector.json:ro
+    entrypoint: ["/bin/sh", "/scripts/register_connector.sh"]
+
+  # Optional: print JSON CDC events (after connector snapshot). Usage: docker compose --profile demo run --rm consumer
+  consumer:
+    build:
+      context: ./consumer
+    profiles: ["demo"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:29092
+      WAIT_SECONDS: "45"
+      MAX_MESSAGES: "20"
+    depends_on:
+      connect-setup:
+        condition: service_completed_successfully
+      redpanda:
+        condition: service_healthy
+
+volumes:
+  postgres-p4-data:

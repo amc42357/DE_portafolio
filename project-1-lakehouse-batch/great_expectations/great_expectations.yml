@@ -1,0 +1,13 @@
+# Great Expectations project root (suites ejecutadas vía PandasDataset en portfolio.quality).
+config_version: 3.0
+
+datasources: {}
+
+stores:
+  expectations_store:
+    class_name: ExpectationsStore
+    store_backend:
+      class_name: TupleFilesystemStoreBackend
+      base_directory: expectations/
+
+expectations_store_name: expectations_store

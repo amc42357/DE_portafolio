@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+.venv-ci/
+.venv-verify/
+.ruff-ci/
+.venv-precommit/
+venv/
+*.duckdb
+*.duckdb.wal
+
+# Airflow
+logs/
+airflow.db
+airflow.cfg
+
+# dbt
+target/
+dbt_packages/
+logs/
+
+# Great Expectations
+uncommitted/
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Env
+.env
+!.env.example
+
+# Spark
+checkpoint/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Data artifacts (large)
+*.parquet
+!tests/fixtures/**/*.parquet

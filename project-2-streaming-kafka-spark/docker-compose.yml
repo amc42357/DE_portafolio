@@ -1,0 +1,80 @@
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v23.3.11
+    command:
+      - redpanda
+      - start
+      - --smp
+      - "1"
+      - --memory
+      - 768M
+      - --reserve-memory
+      - 0M
+      - --overprovisioned
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092
+      - --advertise-kafka-addr
+      - PLAINTEXT://redpanda:29092,OUTSIDE://localhost:9092
+    ports:
+      - "19092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster info --brokers 127.0.0.1:29092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  minio:
+    image: minio/minio:RELEASE.2024-05-28T17-19-04Z
+    command: server /data --console-address ":9001"
+    ports:
+      - "9010:9000"
+      - "9011:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio-p2-data:/data
+
+  producer:
+    build:
+      context: .
+      dockerfile: Dockerfile.producer
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:29092
+      KAFKA_TOPIC: weather_samples
+      POLL_INTERVAL_SEC: "8"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  streaming:
+    build:
+      context: .
+      dockerfile: Dockerfile.streaming
+    command: ["bash", "-c", "sleep 8 && python -u /app/stream_to_minio.py"]
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:29092
+      KAFKA_TOPIC: weather_samples
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      LAKE_BUCKET: lake-streaming
+      STREAM_SECONDS: "90"
+      CHECKPOINT_PATH: /checkpoint/streaming
+    volumes:
+      - spark-p2-checkpoint:/checkpoint
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      producer:
+        condition: service_started
+
+volumes:
+  minio-p2-data:
+  spark-p2-checkpoint:

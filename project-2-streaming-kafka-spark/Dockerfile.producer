@@ -1,0 +1,6 @@
+FROM python:3.11-slim-bookworm
+WORKDIR /app
+COPY requirements-producer.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+COPY producer/producer.py /app/producer.py
+CMD ["python", "-u", "/app/producer.py"]

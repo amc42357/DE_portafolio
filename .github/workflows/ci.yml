@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ruff lint and format check
+        run: |
+          pip install "ruff~=0.8.0"
+          DIRS="project-1-lakehouse-batch/include project-1-lakehouse-batch/dags project-1-lakehouse-batch/jobs project-1-lakehouse-batch/scripts project-1-lakehouse-batch/tests project-2-streaming-kafka-spark/producer project-2-streaming-kafka-spark/streaming_job project-2-streaming-kafka-spark/tests project-3-dbt-analytics/scripts project-3-dbt-analytics/tests project-4-cdc-postgres-debezium/scripts project-4-cdc-postgres-debezium/consumer project-4-cdc-postgres-debezium/tests"
+          ruff check $DIRS
+          ruff format --check $DIRS
+
+  docker-build-p1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Airflow image (Project 1)
+        working-directory: project-1-lakehouse-batch
+        run: docker compose build
+
+  validate-compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose files
+        run: |
+          docker compose -f project-1-lakehouse-batch/docker-compose.yml config
+          docker compose -f project-2-streaming-kafka-spark/docker-compose.yml config
+          docker compose -f project-2-streaming-kafka-spark/docker-compose.yml -f project-2-streaming-kafka-spark/docker-compose.longrun.yml config
+          docker compose -f project-3-dbt-analytics/docker-compose.yml config
+          docker compose -f project-4-cdc-postgres-debezium/docker-compose.yml config
+
+  test-p1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install and run pytest
+        working-directory: project-1-lakehouse-batch
+        run: |
+          pip install -e ".[dev]"
+          python -m pytest
+
+  test-p2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install and run pytest
+        working-directory: project-2-streaming-kafka-spark
+        run: |
+          pip install -r requirements-producer.txt pytest
+          python -m pytest
+
+  test-p3-dbt:
+    runs-on: ubuntu-latest
+    env:
+      DBT_RAW_PARQUET_GLOB: ${{ github.workspace }}/project-3-dbt-analytics/data/raw/*.parquet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps and pytest (bootstrap script)
+        working-directory: project-3-dbt-analytics
+        run: |
+          pip install numpy pandas pyarrow pytest "dbt-core>=1.7,<1.9" "dbt-duckdb>=1.7,<1.9"
+          python -m pytest
+      - name: Bootstrap data and dbt build
+        working-directory: project-3-dbt-analytics
+        run: |
+          python scripts/bootstrap_data.py --mode initial
+      - name: dbt build (ci target)
+        working-directory: project-3-dbt-analytics/dbt_project
+        run: dbt build --profiles-dir . --target ci
+      - name: dbt docs generate
+        working-directory: project-3-dbt-analytics/dbt_project
+        run: dbt docs generate --profiles-dir . --target ci
+      - name: Upload dbt artifacts (manifest, catalog, docs)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-target
+          path: project-3-dbt-analytics/dbt_project/target/
+          if-no-files-found: error
+
+  test-p4:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pytest and Ruff (Project 4)
+        working-directory: project-4-cdc-postgres-debezium
+        run: |
+          pip install -r requirements-dev.txt
+          python -m pytest -q
+          ruff check scripts consumer tests
+          ruff format --check scripts consumer tests
+
+  cdc-stack-smoke:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test CDC stack
+        working-directory: project-4-cdc-postgres-debezium
+        run: |
+          set -e
+          cleanup() { docker compose down -v || true; }
+          trap cleanup EXIT
+          docker compose build
+          docker compose up -d
+          echo "Waiting for Kafka Connect REST..."
+          for i in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:8083/ >/dev/null 2>&1; then
+              echo "Connect is up."
+              break
+            fi
+            sleep 2
+          done
+          echo "Waiting for connector status..."
+          ok=0
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8083/connectors/cdc-demo-connector/status | grep -q RUNNING; then
+              echo "Connector RUNNING."
+              ok=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "Connector did not reach RUNNING in time." >&2
+            docker compose logs --tail 80 connect || true
+            exit 1
+          fi

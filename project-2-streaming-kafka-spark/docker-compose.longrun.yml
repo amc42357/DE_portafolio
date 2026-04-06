@@ -1,0 +1,12 @@
+# Long-running streaming demo: merge with base compose:
+#   docker compose -f docker-compose.yml -f docker-compose.longrun.yml up
+# Stop with Ctrl+C or `docker compose stop streaming`.
+# See README.md (resilience / backpressure section).
+
+services:
+  streaming:
+    environment:
+      STREAM_SECONDS: "0"
+      MAX_OFFSETS_PER_TRIGGER: "400"
+      TRIGGER_PROCESSING_TIME: "30 seconds"
+      SPARK_SQL_SHUFFLE_PARTITIONS: "8"

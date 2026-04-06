@@ -1,0 +1,18 @@
+{
+  "name": "cdc-demo-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "tasks.max": "1",
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "app",
+    "database.password": "appsecret",
+    "database.dbname": "cdc_demo",
+    "topic.prefix": "cdc_demo",
+    "table.include.list": "public.customers,public.orders",
+    "plugin.name": "pgoutput",
+    "publication.autocreate.mode": "filtered",
+    "slot.name": "debezium_cdc_demo",
+    "snapshot.mode": "initial"
+  }
+}

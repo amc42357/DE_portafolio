@@ -1,0 +1,34 @@
+version: 2
+
+models:
+  - name: stg_breweries
+    description: Curated breweries from Open Brewery DB (silver Parquet).
+    columns:
+      - name: brewery_id
+        description: Stable brewery identifier.
+        tests: [not_null, unique]
+      - name: country
+        tests: [not_null]
+
+  - name: stg_countries
+    description: Country dimension from REST Countries.
+    columns:
+      - name: cca2
+        tests: [not_null, unique]
+
+  - name: stg_weather
+    description: Current weather observations from Open-Meteo.
+    columns:
+      - name: city
+        tests: [not_null]
+
+  - name: mart_breweries_enriched
+    description: Breweries enriched with country attributes where names align.
+    columns:
+      - name: brewery_id
+        tests: [not_null, unique]
+
+  - name: mart_weather_by_city
+    columns:
+      - name: city
+        tests: [not_null]

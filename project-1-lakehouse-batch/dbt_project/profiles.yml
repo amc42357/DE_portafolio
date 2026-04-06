@@ -1,0 +1,7 @@
+portfolio_lake:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: /opt/airflow/data/mart.duckdb
+      threads: 4

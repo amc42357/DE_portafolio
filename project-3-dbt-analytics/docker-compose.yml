@@ -1,0 +1,8 @@
+services:
+  dbt:
+    build: .
+    volumes:
+      - .:/work
+    working_dir: /work/dbt_project
+    environment:
+      DBT_PROFILES_DIR: /work/dbt_project

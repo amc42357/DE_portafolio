@@ -1,0 +1,21 @@
+name: portfolio_lake
+version: 1.0.0
+config-version: 2
+profile: portfolio_lake
+
+model-paths: [models]
+test-paths: [tests]
+macro-paths: [macros]
+seed-paths: [seeds]
+target-path: target
+clean-targets: [target, dbt_packages]
+
+vars:
+  run_dt: "1970-01-01"
+
+models:
+  portfolio_lake:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

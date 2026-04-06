@@ -1,0 +1,11 @@
+portfolio_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: /work/data/analytics.duckdb
+      threads: 4
+    ci:
+      type: duckdb
+      path: ../data/analytics.duckdb
+      threads: 4

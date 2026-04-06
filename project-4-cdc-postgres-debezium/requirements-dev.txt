@@ -1,0 +1,3 @@
+# Host-side tests (pytest + ruff); matches CI test-p4 job.
+pytest>=7.4,<9
+ruff~=0.8.0
